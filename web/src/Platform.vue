@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
 } from "lucide-vue-next";
 import { api, tel, rub } from "./ui";
+import AdminAccess from "./AdminAccess.vue";
 import Subscription from "./Subscription.vue";
 import PlatformDefaults from "./PlatformDefaults.vue";
 
@@ -243,7 +244,7 @@ function close() {
 </script>
 <template>
   <main class="control">
-    <header class="spread">
+    <header v-if="directory" class="spread">
       <div class="brand">
         <i class="logo"><i></i></i>Такт
       </div>
@@ -251,8 +252,10 @@ function close() {
         <span class="role"
           ><ShieldCheck :size="17" />Администратор платформы</span
         >
+        <a href="/" class="btn studio-link"
+          ><Building2 :size="17" />Панель студии</a
+        >
         <button
-          v-if="directory"
           @click="authenticate(true)"
           :disabled="busy"
           aria-label="Выйти из платформы"
@@ -262,13 +265,12 @@ function close() {
       </div>
     </header>
     <div v-if="loading" class="center">Загрузка…</div>
-    <div v-else-if="!directory" class="center">
-      <form class="panel login stack" @submit.prevent="authenticate(false)">
-        <div class="building"><ShieldCheck /></div>
+    <AdminAccess v-else-if="!directory" platform>
+      <form class="stack" @submit.prevent="authenticate(false)">
         <h1>Панель платформы</h1>
-        <p>
-          Для управления студиями и оплатой подписок используйте отдельный ключ
-          доступа.
+        <p class="intro-text">
+          Введите ключ администратора платформы, чтобы управлять студиями,
+          подписками и платежами.
         </p>
         <label
           >Ключ администратора<input
@@ -282,9 +284,8 @@ function close() {
         <button class="primary" :disabled="busy || !key.trim()">
           Войти в панель <ArrowRight :size="17" />
         </button>
-        <a href="/" class="link">Перейти к управлению бизнесом</a>
       </form>
-    </div>
+    </AdminAccess>
     <div v-else class="stack content">
       <div class="spread wrap titlebar">
         <h1>Обзор платформы</h1>
@@ -505,18 +506,10 @@ header {
 .center {
   min-height: 66dvh;
 }
-.login h1 {
-  font-size: 25px;
-  letter-spacing: -0.7px;
-}
-.login .building,
 .summary .building {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-}
-.login .link {
-  margin-top: 5px;
 }
 .summary {
   display: grid;
@@ -704,9 +697,7 @@ dialog::backdrop {
     gap: 26px;
   }
   .role {
-    font-size: 11px;
-    max-width: 132px;
-    margin: 0;
+    display: none;
   }
   header button span {
     display: none;
@@ -749,8 +740,16 @@ dialog::backdrop {
   .content {
     gap: 16px;
   }
-  .login h1 {
-    font-size: 23px;
+  header .row {
+    gap: 5px;
+  }
+  header button,
+  .studio-link {
+    padding: 0 8px;
+  }
+  .studio-link {
+    font-size: 12px;
+    gap: 5px;
   }
   .record {
     grid-template-columns: repeat(6, minmax(0, 1fr));

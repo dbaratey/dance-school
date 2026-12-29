@@ -2,6 +2,7 @@
 import { computed, ref, onMounted, watch, nextTick } from "vue";
 import {
   Building2,
+  ShieldCheck,
   Wallet,
   Settings,
   ChevronsUpDown,
@@ -36,6 +37,7 @@ import StudioContacts from "./StudioContacts.vue";
 import Schedule from "./Schedule.vue";
 import RoomForm from "./RoomForm.vue";
 import Reservation from "./Reservation.vue";
+import AdminAccess from "./AdminAccess.vue";
 import Auth from "./Auth.vue";
 import Integration from "./Integration.vue";
 import {
@@ -495,6 +497,13 @@ function setMode(m) {
         </nav>
         <div class="separator"></div>
         <nav>
+          <a
+            href="/platform"
+            title="Панель платформы"
+            aria-label="Панель платформы"
+          >
+            <ShieldCheck /><span>Панель платформы</span>
+          </a>
           <a :href="shareLink" target="_blank" title="Страница записи"
             ><ArrowUpRight /><span>Страница записи</span></a
           >
@@ -524,7 +533,7 @@ function setMode(m) {
             <div>
               <strong>{{
                 demo ? "Анна Миронова" : tel(me.phone)
-              }}</strong><small>Администратор бизнеса</small>
+              }}</strong><small>Администратор студии</small>
             </div>
             <LogOut class="exit" :size="17" @click.stop="show('account')" />
           </div>
@@ -535,12 +544,16 @@ function setMode(m) {
       :inert="!!modal || auth || drawer"
       :class="{ portal: !admin || !hasStudio }"
     >
-      <header v-if="!admin || !hasStudio" class="portalbar">
+      <header v-if="!admin || (me.phone && !hasStudio)" class="portalbar">
         <a class="brand" :href="pub ? shareLink : '/'"
           ><i class="logo"><i></i></i>Такт</a
         >
         <div class="row">
-          <a v-if="hasStudio" href="/" class="link">Управление</a
+          <a v-if="admin" href="/platform" class="link"
+            ><ShieldCheck :size="17" />Панель платформы</a
+          >
+          <a v-else-if="hasStudio || mine" href="/" class="link"
+            >Панель студии</a
           ><a href="/mine" class="btn" v-if="pub">Мои брони</a>
           <button
             v-if="me.phone"
@@ -556,9 +569,12 @@ function setMode(m) {
         {{ failure }}<button @click="init"><RefreshCw />Обновить</button>
       </div>
       <div class="center" v-if="!ready">Загрузка…</div>
-      <div class="center" v-else-if="!pub && !me.phone">
+      <AdminAccess v-else-if="admin && !me.phone">
+        <Auth studio :demo="me.demo" @done="signed" />
+      </AdminAccess>
+      <div class="center" v-else-if="mine && !me.phone">
         <div class="panel login">
-          <Auth :demo="me.demo && admin" @done="signed" />
+          <Auth @done="signed" />
         </div>
       </div>
       <div v-else-if="mine" class="stack">
@@ -953,7 +969,7 @@ function setMode(m) {
         >
         <template v-if="modal === 'account'">
           <h2>Ваш профиль</h2>
-          <strong v-if="hasStudio">Администратор бизнеса</strong>
+          <strong v-if="hasStudio">Администратор студии</strong>
           <p>{{ tel(me.phone) }} {{ demo ? "· Деморежим" : "" }}</p>
           <button
             v-if="demo"
@@ -967,7 +983,7 @@ function setMode(m) {
           </button>
           <a class="btn" href="/mine">Мои бронирования</a>
           <a v-if="!admin" class="btn" href="/">{{
-            hasStudio ? "Управление" : "Создать бизнес"
+            hasStudio ? "Панель студии" : "Создать бизнес"
           }}</a>
           <button @click="signOut"><LogOut />Выйти</button>
         </template>

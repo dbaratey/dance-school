@@ -38,8 +38,18 @@ const width = async () =>
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
 try {
-  await p.goto(base + "/platform");
+  await p.goto(base + "/");
+  await wait("Панель студии");
+  await p.getByLabel("Телефон", { exact: true }).waitFor();
+  await shot("studio-login");
+  const panels = p.getByRole("navigation", { name: "Выбор панели" });
+  await panels.getByRole("link", { name: /Платформа/ }).click();
   await wait("Панель платформы");
+  assert.equal(new URL(p.url()).pathname, "/platform");
+  assert.equal(
+    await panels.locator('[aria-current="page"]').getAttribute("href"),
+    "/platform",
+  );
   await shot("platform-login");
   await fill(p, "Ключ администратора", process.env.PLATFORM_ADMIN_KEY);
   await click(p, "Войти в панель");
@@ -72,9 +82,14 @@ try {
     end: 780,
     name: "Клиент",
   });
-  await owner.goto(base + "/#calendar");
+  await owner.goto(base + "/platform");
+  await owner.getByRole("link", { name: "Панель студии" }).click();
   await owner.locator(".live.online").waitFor();
-  await owner.getByText("Администратор бизнеса", { exact: true }).waitFor();
+  await owner.getByText("Администратор студии", { exact: true }).waitFor();
+  await owner.getByRole("link", { name: "Панель платформы" }).click();
+  await owner.getByText("Реестр студий", { exact: true }).waitFor();
+  await owner.getByRole("link", { name: "Панель студии" }).click();
+  await owner.locator(".live.online").waitFor();
   await fill(owner, "Дата", date);
   await owner.locator(".event").waitFor();
   await client.goto(base + "/b/" + id);
@@ -317,6 +332,14 @@ try {
     (await ctx.request.get(base + "/api/platform/businesses")).status(),
     401,
   );
+  await width();
+  await panels.getByRole("link", { name: /Студия/ }).click();
+  await click(p, "Меню");
+  await p.getByRole("link", { name: "Панель платформы" }).click();
+  await wait("Панель платформы");
+  await p.getByLabel("Ключ администратора", { exact: true }).waitFor();
+  await width();
+  await shot("platform-mobile-login");
   assert.deepEqual(errors, []);
   console.log(
     "Platform: pause, continued booking management, resume, mobile, logout isolation OK",

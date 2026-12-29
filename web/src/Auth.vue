@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from "vue";
 import { api, demoPhone, tel } from "./ui";
-defineProps({ demo: Boolean });
+defineProps({ demo: Boolean, studio: Boolean });
 const emit = defineEmits(["done"]);
 const phone = ref(""),
   code = ref(""),
@@ -39,9 +39,18 @@ async function login(isDemo = false) {
 </script>
 <template>
   <form class="stack" @submit.prevent="login()">
-    <h2>{{ step === 1 ? "Вход и регистрация" : "Подтвердите номер" }}</h2>
+    <h1 v-if="studio">
+      {{ step === 1 ? "Панель студии" : "Подтвердите номер" }}
+    </h1>
+    <h2 v-else>
+      {{ step === 1 ? "Вход и регистрация" : "Подтвердите номер" }}
+    </h2>
     <template v-if="step === 1">
-      <p>Один номер для управления студией и личных бронирований.</p>
+      <p v-if="studio" class="intro-text">
+        Войдите по номеру администратора студии, чтобы управлять залами,
+        тарифами и бронированиями.
+      </p>
+      <p v-else>Один номер для управления студией и личных бронирований.</p>
       <label
         >Телефон<input
           type="tel"
