@@ -1,0 +1,712 @@
+openapi: 3.0.3
+info:
+  title: Такт
+  version: 0.9.0
+  description: Время в минутах от 00:00 МСК. Цены брони в копейках, часовые ставки в рублях.
+servers:
+  - url: /api
+security:
+  - session: []
+paths:
+  /platform/me:
+    get:
+      summary: Роль в отдельной сессии платформы
+      security: []
+      responses:
+        '200': {description: 'role (platform_admin или guest)'}
+  /platform/login:
+    post:
+      summary: Вход администратора платформы по отдельному ключу
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key]
+              properties:
+                key: {type: string, format: password}
+      responses:
+        '200': {description: 'Сессия takt_platform на 8 часов. Роль platform_admin'}
+        '401': {$ref: '#/components/responses/Error'}
+  /platform/logout:
+    post:
+      summary: Завершить только сессию платформы
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200': {description: Выход выполнен}
+  /platform/defaults:
+    get:
+      summary: Тариф и подарок для новых студий
+      security: [{platform: []}]
+      responses:
+        '200':
+          description: Текущие условия подключения
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformDefaults'}
+        '401': {$ref: '#/components/responses/Error'}
+    put:
+      summary: Изменить условия для последующих подключений
+      description: Студии, созданные ранее, сохраняют свои тарифы и подарки. При одновременных изменениях требуется перечитать условия.
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlatformDefaults'}
+      responses:
+        '200':
+          description: Сохранённые условия с новой версией
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformDefaults'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /platform/businesses:
+    get:
+      summary: Реестр студий и расчёт подписок за месяц
+      security: [{platform: []}]
+      parameters:
+        - {name: month, in: query, schema: {type: string}, description: 'YYYY-MM, по умолчанию текущий месяц МСК'}
+      responses:
+        '200': {description: 'role, month, businesses с id, name, address, contactPhone, created, suspended, version, effective, rates, otherRates, activeDays, pausedDays, roomDays, bankAccount, qr, rooms, bookings, cancelled, minutes, clients, total, gift, giftUsed, giftLeft, paid, due, credit. Суммы в копейках.'}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      summary: Подключить студию и назначить администратора бизнеса
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, phone]
+              properties:
+                name: {type: string}
+                phone: {type: string}
+      responses:
+        '200': {description: 'Студия создана, возвращён id'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /platform/businesses/{biz}/bank-account:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    put:
+      summary: Назначить или отключить счёт получателя подписки для одной студии
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 1}
+                remove: {type: boolean}
+                bankAccount: {$ref: '#/components/schemas/BankAccount'}
+              oneOf:
+                - required: [bankAccount]
+                  properties:
+                    remove: {enum: [false]}
+                - required: [remove]
+                  properties:
+                    remove: {enum: [true]}
+                  not: {required: [bankAccount]}
+      responses:
+        '200': {description: Сохранено}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /businesses/{biz}/subscription:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    get:
+      summary: Начисления и перевод для администратора своего бизнеса
+      parameters:
+        - {in: query, name: month, required: true, schema: {type: string, example: '2026-12'}}
+      responses:
+        '200':
+          description: 'month, rates, activeDays, pausedDays, roomDays, rooms, bookings, total, gift, giftUsed, giftLeft, paid, due, credit (деньги в копейках). Подарок gift выдаётся один раз. Из начислений total вычитаются giftUsed за месяц и платежи paid. Остаток подарка giftLeft переносится. При наличии счёта и остатка transfer содержит реквизиты BankAccount, purpose и payload для QR в UTF-8.'
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /platform/businesses/{biz}/connection:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    put:
+      summary: Остановить или возобновить приём новых броней
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, suspended]
+              properties:
+                version: {type: integer, minimum: 1}
+                suspended: {type: boolean}
+      responses:
+        '200': {description: Сохранено}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /platform/businesses/{biz}/rates:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    put:
+      summary: Ставки в копейках с выбранного месяца до следующего изменения
+      description: В режиме daily база умножается на активные дни, ставка за зал на сумму дней по залам. Учитываются дни по текущую дату Москвы включительно без пауз. Ставка за бронь разовая в обоих режимах. Сохранение заменяет режим для всего выбранного месяца.
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [month, version, base, perRoom, perBooking]
+              properties:
+                month: {type: string, example: "2026-12"}
+                version: {type: integer, minimum: 1}
+                mode: {type: string, enum: [monthly, daily], default: monthly}
+                base: {type: integer, minimum: 0, maximum: 100000000}
+                perRoom: {type: integer, minimum: 0, maximum: 100000000}
+                perBooking: {type: integer, minimum: 0, maximum: 100000000}
+      responses:
+        '200': {description: Сохранено}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /platform/businesses/{biz}/payments:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    get:
+      summary: История оплат подписки за месяц
+      security: [{platform: []}]
+      parameters:
+        - {name: month, in: query, required: true, schema: {type: string}, description: YYYY-MM}
+      responses:
+        '200': {description: 'Список платежей с id, recorded, amount, note и voided'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+    post:
+      summary: Зарегистрировать полученную оплату подписки в копейках
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [month, version, amount]
+              properties:
+                month: {type: string, example: "2026-12"}
+                version: {type: integer, minimum: 1}
+                amount: {type: integer, minimum: 1}
+                note: {type: string}
+      responses:
+        '200': {description: Сохранено}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /platform/businesses/{biz}/payments/{payment}/void:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - {name: payment, in: path, required: true, schema: {type: string}}
+    post:
+      summary: Аннулировать ошибочную запись без удаления из журнала
+      security: [{platform: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [month, version]
+              properties:
+                month: {type: string, example: "2026-12"}
+                version: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Сохранено}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /me:
+    get:
+      summary: Телефон, управляемые компании и серверное время
+      security: []
+      responses:
+        '200': {description: 'phone, businesses, now, demo, role (guest, client или business_admin)'}
+  /login:
+    post:
+      summary: Получить cookie на 30 дней
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: {type: string, example: '+79000000000'}
+                code: {type: string, example: '0000'}
+      responses:
+        '200': {description: Вход выполнен}
+        '400': {$ref: '#/components/responses/Error'}
+  /logout:
+    post:
+      summary: Удалить сессию
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200': {description: Сессия удалена}
+  /mine:
+    get:
+      summary: Все бронирования по номеру сессии, включая отменённые
+      responses:
+        '200': {description: Массив бронирований со статусами и версиями}
+  /businesses:
+    post:
+      summary: Создать компанию
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Created'}
+  /businesses/{biz}:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    get:
+      summary: Календарь. Только владелец видит контакты и детали брони
+      security: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema: {type: string, format: date}
+        - name: days
+          in: query
+          schema: {type: integer, enum: [1, 7], default: 1}
+        - name: view
+          in: query
+          schema: {type: string, enum: [public]}
+        - name: duration
+          in: query
+          description: Вернуть prices по минуте начала для заданной длительности за один день
+          schema: {type: integer, minimum: 0, maximum: 1440, multipleOf: 30}
+      responses:
+        '200': {description: 'id, name, address, contactPhone, suspended, admin, rooms, bookings. Только владелец видит profileVersion. Отменённые брони исключены.'}
+    put:
+      summary: Обновить название и публичные контакты своей студии
+      description: Пустая строка удаляет адрес или контактный телефон. Телефон входа не меняется.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, address, contactPhone, profileVersion]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                address: {type: string, maxLength: 300}
+                contactPhone: {type: string, description: Российский номер или пустая строка}
+                profileVersion: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Настройки сохранены}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /businesses/{biz}/changes:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    get:
+      summary: Поток уведомлений об изменении доступности и бронирований
+      security: []
+      responses:
+        '200':
+          description: При подключении и после изменения приходит сигнал refresh без данных клиентов. Запросите актуальный календарь заново.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '404': {description: Компания не найдена}
+  /businesses/{biz}/rooms:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    post:
+      summary: Добавить зал
+      requestBody: {$ref: '#/components/requestBodies/Room'}
+      responses:
+        '200': {$ref: '#/components/responses/Created'}
+  /businesses/{biz}/rooms/{room}:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - name: room
+        in: path
+        required: true
+        schema: {type: string}
+    put:
+      summary: Заменить настройки зала
+      requestBody: {$ref: '#/components/requestBodies/Room'}
+      responses:
+        '200': {$ref: '#/components/responses/Created'}
+  /businesses/{biz}/quote:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    post:
+      summary: Рассчитать цену в рамках расписания без резервирования времени
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Slot'}
+      responses:
+        '200':
+          description: Стоимость
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  amount: {type: integer, format: int64}
+  /businesses/{biz}/guest-bookings:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    post:
+      summary: Создать бронь по публичной ссылке без входа
+      description: Телефон используется для связи. Сессия не создаётся. Для просмотра и отмены нужен вход по тому же номеру.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Slot'}
+                - type: object
+                  required: [name, phone, expectedAmount]
+                  properties:
+                    name: {type: string, maxLength: 80}
+                    phone: {type: string}
+                    expectedAmount: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Бронь создана
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+        '400': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '403': {description: 'Приём новых записей приостановлен или нет доступа'}
+        '409': {$ref: '#/components/responses/Error'}
+  /businesses/{biz}/bookings:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    post:
+      summary: Забронировать зал на свой номер или от имени клиента
+      description: Время начала должно быть в будущем по Москве для всех пользователей, включая администратора студии.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Slot'}
+                - type: object
+                  required: [name]
+                  properties:
+                    name: {type: string}
+                    phone: {type: string, description: Требуется при admin=true}
+                    admin: {type: boolean, default: false}
+                    expectedAmount: {type: integer, format: int64}
+      responses:
+        '200': {$ref: '#/components/responses/Created'}
+        '403': {description: 'Приём новых записей приостановлен или нет доступа'}
+        '409': {$ref: '#/components/responses/Error'}
+  /businesses/{biz}/bookings/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    patch:
+      summary: Передать новый слот или статус вместе с текущей версией
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [version]
+                  properties:
+                    version: {type: integer}
+                    expectedAmount: {type: integer, format: int64}
+                - oneOf:
+                    - {$ref: '#/components/schemas/Slot'}
+                    - type: object
+                      required: [status]
+                      properties:
+                        status: {$ref: '#/components/schemas/Status'}
+      responses:
+        '200': {description: Бронь обновлена}
+        '409': {$ref: '#/components/responses/Error'}
+  /businesses/{biz}/integration:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    get:
+      summary: Ключ входящего API, исходящие подписки и до 50 событий для владельца
+      parameters:
+        - {name: before, in: query, schema: {type: integer, format: int64}, description: События с меньшим ID}
+        - {name: hook, in: query, schema: {type: string}}
+        - {name: failed, in: query, schema: {type: boolean}}
+      responses:
+        '200': {description: 'key, hooks (только имена заголовков), events (eventId, hook, kind, data, attempts, error, sent, failed, next, manual, blocked)'}
+  /businesses/{biz}/hooks:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    post:
+      summary: Создать исходящую подписку
+      requestBody: {$ref: '#/components/requestBodies/Hook'}
+      responses:
+        '200': {$ref: '#/components/responses/Created'}
+  /businesses/{biz}/hooks/{hook}:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - {$ref: '#/components/parameters/Hook'}
+    put:
+      summary: Изменить настройки или активность. Обязательна текущая версия
+      requestBody: {$ref: '#/components/requestBodies/Hook'}
+      responses:
+        '200': {$ref: '#/components/responses/Created'}
+        '409': {$ref: '#/components/responses/Error'}
+  /businesses/{biz}/hooks/{hook}/test:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - {$ref: '#/components/parameters/Hook'}
+    post:
+      summary: Поставить в очередь webhook.test
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: integer}
+      responses:
+        '200': {description: Числовой id доставки}
+  /businesses/{biz}/deliveries/{delivery}/attempts:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - {$ref: '#/components/parameters/Delivery'}
+    get:
+      summary: Все попытки отправки от последней к первой
+      responses:
+        '200': {description: 'Массив попыток с полями number, code, at, url, response, error, manual'}
+  /businesses/{biz}/deliveries/{delivery}/retry:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+      - {$ref: '#/components/parameters/Delivery'}
+    post:
+      summary: Повторить неуспешную доставку с прежним eventId
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attempts]
+              properties:
+                attempts: {type: integer, minimum: 1, description: Текущее число попыток}
+      responses:
+        '200': {description: Событие снова в очереди}
+        '409': {$ref: '#/components/responses/Error'}
+  /webhooks/{biz}:
+    parameters:
+      - {$ref: '#/components/parameters/Business'}
+    post:
+      summary: Изменение статуса или отмена из CRM
+      security:
+        - crm: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, bookingId, status]
+              properties:
+                eventId: {type: string, minLength: 1, maxLength: 150}
+                bookingId: {type: string}
+                status: {$ref: '#/components/schemas/Status'}
+                version: {type: integer}
+      responses:
+        '200': {description: Событие применено или уже принято}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    platform: {type: apiKey, in: cookie, name: takt_platform}
+    session: {type: apiKey, in: cookie, name: takt_session}
+    crm: {type: http, scheme: bearer}
+  parameters:
+    Hook: {in: path, name: hook, required: true, schema: {type: string}}
+    Delivery: {in: path, name: delivery, required: true, schema: {type: integer, format: int64}}
+    Business: {in: path, name: biz, required: true, schema: {type: string}}
+  responses:
+    Created:
+      description: Идентификатор записи
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              id: {type: string}
+    Error:
+      description: Ошибка запроса
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: {type: string}
+  schemas:
+    PlatformDefaults:
+      type: object
+      additionalProperties: false
+      description: Все суммы в копейках. Нулевой подарок отключает бонус.
+      required: [version, mode, monthlyBase, monthlyPerRoom, dailyBase, dailyPerRoom, perBooking, gift]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        mode: {type: string, enum: [monthly, daily]}
+        monthlyBase: {type: integer, minimum: 0, maximum: 100000000}
+        monthlyPerRoom: {type: integer, minimum: 0, maximum: 100000000}
+        dailyBase: {type: integer, minimum: 0, maximum: 100000000}
+        dailyPerRoom: {type: integer, minimum: 0, maximum: 100000000}
+        perBooking: {type: integer, minimum: 0, maximum: 100000000, example: 2000}
+        gift: {type: integer, minimum: 0, maximum: 100000000, example: 10000}
+    BankAccount:
+      type: object
+      additionalProperties: false
+      required: [recipient, inn, account, bank, bic, correspondent]
+      properties:
+        recipient: {type: string, maxLength: 160}
+        inn: {type: string, pattern: '^[0-9]{10}([0-9]{2})?$'}
+        kpp: {type: string, maxLength: 9}
+        account: {type: string, pattern: '^[0-9]{20}$'}
+        bank: {type: string, maxLength: 45}
+        bic: {type: string, pattern: '^[0-9]{9}$'}
+        correspondent: {type: string, pattern: '^[0-9]{20}$'}
+    Status: {type: string, enum: [confirmed, paid, cancelled]}
+    Time: {type: integer, minimum: 0, maximum: 1440, multipleOf: 30}
+    Hours:
+      type: object
+      required: [start, end]
+      properties:
+        start: {$ref: '#/components/schemas/Time'}
+        end: {$ref: '#/components/schemas/Time'}
+    Slot:
+      allOf:
+        - {$ref: '#/components/schemas/Hours'}
+        - type: object
+          required: [room, date]
+          properties:
+            room: {type: string}
+            date: {type: string, format: date}
+  requestBodies:
+    Hook:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, url, enabled, events, delay, headers]
+            properties:
+              name: {type: string, maxLength: 80}
+              url: {type: string, format: uri, maxLength: 2048}
+              enabled: {type: boolean}
+              version: {type: integer, description: При редактировании передать текущую версию}
+              retries: {type: integer, minimum: 0, maximum: 10, default: 0}
+              delay: {type: integer, minimum: 1, maximum: 3600, description: Первая пауза в секундах}
+              headers:
+                type: object
+                maxProperties: 10
+                description: Пустая строка сохраняет существующее значение для того же URL
+                additionalProperties: {type: string, maxLength: 4096}
+              events:
+                type: array
+                uniqueItems: true
+                minItems: 1
+                items: {type: string, enum: [booking.created, booking.updated, booking.cancelled]}
+    Room:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, rate, area, week]
+            properties:
+              name: {type: string, maxLength: 80}
+              color: {type: integer, minimum: 0, maximum: 7}
+              area: {type: integer, minimum: 1, maximum: 100000}
+              rate: {type: integer, minimum: 1, maximum: 1000000}
+              week:
+                type: array
+                minItems: 7
+                maxItems: 7
+                description: С понедельника. Пара нулей означает выходной
+                items: {$ref: '#/components/schemas/Hours'}
+              rules:
+                type: array
+                maxItems: 100
+                items:
+                  allOf:
+                    - {$ref: '#/components/schemas/Hours'}
+                    - type: object
+                      required: [mask, min, rate]
+                      properties:
+                        mask: {type: integer, minimum: 1, maximum: 127, description: 'Пн=1, Вт=2, ..., Вс=64'}
+                        min: {type: integer, minimum: 30, maximum: 1440, multipleOf: 30}
+                        rate: {type: integer, minimum: 1, maximum: 1000000}

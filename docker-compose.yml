@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: takt
+      POSTGRES_USER: takt
+      POSTGRES_PASSWORD: local-takt
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U takt -d takt"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  crm:
+    build: .
+    command: ["./mockcrm"]
+    environment:
+      CRM_ADDR: ":8098"
+      CRM_KEY: ${CRM_KEY:-local-demo}
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://takt:local-takt@db:5432/takt?sslmode=disable
+      DEMO: ${DEMO:-1}
+      ADDR: ":8087"
+      PLATFORM_ADMIN_KEY: ${PLATFORM_ADMIN_KEY:-}
+      CRM_URL: ${CRM_URL:-http://crm:8098/events}
+      CRM_KEY: ${CRM_KEY:-local-demo}
+    volumes:
+      - webhookkeys:/srv/.local
+    ports:
+      - "127.0.0.1:${TAKT_PORT:-8087}:8087"
+    depends_on:
+      db:
+        condition: service_healthy
+      crm:
+        condition: service_started
+volumes:
+  pgdata:
+  webhookkeys:

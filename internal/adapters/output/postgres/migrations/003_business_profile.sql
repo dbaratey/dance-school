@@ -1,0 +1,4 @@
+ALTER TABLE businesses
+  ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS contact_phone text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS profile_version integer NOT NULL DEFAULT 1;

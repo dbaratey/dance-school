@@ -1,0 +1,51 @@
+# Local runtime, credentials and database files
+.local/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.htpasswd
+*.dump
+*.sqlite*
+*.log
+
+# Reports and temporary exports (internal/adapters/output is source code)
+/output/
+/tmp/
+*.[pP][dD][fF]
+*.zip
+*.tar.gz
+/web/tests/preview.mjs
+
+# Dependencies, builds and caches
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+*.out
+*.test
+/app
+/mockcrm
+/takt
+
+# Local editor and assistant settings
+.DS_Store
+.idea/
+.vscode/
+.agents/
+.codex/
+.claude/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+GEMINI.md
+RULES.md
+.github/copilot-instructions.md
+.github/instructions/

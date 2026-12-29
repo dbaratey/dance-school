@@ -1,0 +1,22 @@
+{
+  "name": "takt",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "lucide-vue-next": "0.563.0",
+    "qrcode": "^1.5.4",
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.4",
+    "jsqr": "^1.4.0",
+    "playwright-core": "1.58.2",
+    "prettier": "^3.10.3",
+    "vite": "7.3.8"
+  }
+}
